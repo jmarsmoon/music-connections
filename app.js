@@ -138,8 +138,8 @@
         ? -Math.PI / 2 + (n % 2 === 0 ? Math.PI / n : 0)
         : -Math.PI / 2 + (Number(ring) * 0.37);
       // Members sit on a near-circle with a minimum size so their labels stay clear of the center.
-      const rx = isMembers ? Math.max(115, RX * info.radius * 0.8) : RX * info.radius;
-      const ry = isMembers ? Math.max(85, RY * info.radius) : RY * info.radius;
+      const rx = isMembers ? Math.max(95, RX * 0.16) : RX * info.radius;
+      const ry = isMembers ? Math.max(70, RY * 0.17) : RY * info.radius;
       // Stagger alternate nodes in and out when a ring is crowded.
       const crowded = n > 14;
       ids.forEach((id, i) => {
