@@ -255,12 +255,14 @@ for (kind, a, b), e in edges.items():
         collab[a][b] = e; collab[b][a] = e
     else:
         # store both directions; text already says who covered whom
-        for x, y in ((a, b), (b, a)):
+        # dir is from x's point of view: "o" = x covered y, "i" = y covered x, "b" = both
+        for x, y, d in ((a, b, "o"), (b, a, "i")):
             prev = cover[x].get(y)
             if prev:
-                cover[x][y] = {"n": prev["n"] + e["n"], "texts": prev["texts"] + e["texts"]}
+                cover[x][y] = {"n": prev["n"] + e["n"], "texts": prev["texts"] + e["texts"],
+                               "dir": prev["dir"] if prev["dir"] == d else "b"}
             else:
-                cover[x][y] = e
+                cover[x][y] = {"n": e["n"], "texts": list(e["texts"]), "dir": d}
 print("edges", len(edges), flush=True)
 
 def top_members(band, k=30):
@@ -268,11 +270,12 @@ def top_members(band, k=30):
 
 def rings(f):
     placed = {}
-    def put(i, ring, texts, n):
+    def put(i, ring, texts, n, d=None):
         if i == f or i not in uni: return
         e = placed.get(i)
         if e is None:
-            placed[i] = e = {"ring": ring, "texts": [], "score": 0}
+            placed[i] = e = {"ring": ring, "texts": [], "score": 0, "dir": None}
+        if d: e["dir"] = d if e["dir"] in (None, d) else "b"
         if ring < e["ring"]: e["ring"] = ring
         for t in texts:
             if t not in e["texts"]: e["texts"].append(t)
@@ -287,7 +290,7 @@ def rings(f):
                 if o not in members_of.get(f, {}): put(o, 2, e["texts"], e["n"])
             for b2 in bands_of.get(m, {}):
                 if b2 != f: put(b2, 2, [f"{N(m)} of {N(f)} was also a member of {N(b2)}."], 3)
-        for o, e in cover[f].items(): put(o, 3, e["texts"], e["n"])
+        for o, e in cover[f].items(): put(o, 3, e["texts"], e["n"], e["dir"])
     else:
         bands = list(bands_of.get(f, {}))
         for o, e in collab[f].items(): put(o, 1, e["texts"], e["n"])
@@ -296,7 +299,7 @@ def rings(f):
             for m in top_members(b, 12):
                 if m != f: put(m, 1, [f"{N(m)} was {N(f)}'s bandmate in {N(b)}."], 50)
         # No indirect ("via") connections for a person: only their own collaborations and covers.
-        for o, e in cover[f].items(): put(o, 3, e["texts"], e["n"])
+        for o, e in cover[f].items(): put(o, 3, e["texts"], e["n"], e["dir"])
     out = {}
     for ring_key, ring in (("m", 0.5), ("1", 1), ("2", 2), ("3", 3)):
         items = [(i, e) for i, e in placed.items() if e["ring"] == ring]
@@ -324,7 +327,10 @@ for i in ids:
     rec = {}
     for rk, items in r.items():
         if items:
-            rec[rk] = [[pos[o]] + e["texts"][:2] for o, e in items]
+            if rk == "3":   # cover entries carry their direction: [pos, "o"|"i"|"b", reasons...]
+                rec[rk] = [[pos[o], e["dir"] or "b"] + e["texts"][:2] for o, e in items]
+            else:
+                rec[rk] = [[pos[o]] + e["texts"][:2] for o, e in items]
             total_entries += len(items)
     shards[pos[i] % SHARDS][keys[i]] = rec
 TYPES = {1: "p", 2: "b", 5: "b", 6: "b"}

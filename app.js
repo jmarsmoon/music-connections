@@ -13,6 +13,13 @@
     3: { label: "3rd degree", color: "var(--ring-3)", radius: 1.0, size: 8 }
   };
 
+  // Cover direction, from the focus artist's point of view.
+  const COVER = {
+    o: { color: "var(--cover-out)", text: (f) => `${f} covered their song` },
+    i: { color: "var(--cover-in)", text: (f) => `They covered a song by ${f}` },
+    b: { color: "var(--cover-both)", text: (f) => `They and ${f} covered each other's songs` }
+  };
+
   // ---------- Data loading ----------
   // index.json lists every artist: [key, name, "b"|"p", disambiguation].
   // Each artist's rings live in one of the gzip-compressed shard files in data/s/.
@@ -52,11 +59,15 @@
     const hidden = { 0.5: 0, 1: 0, 2: 0, 3: 0 };
     for (const [rk, ring] of Object.entries(RING_KEYS)) {
       const entries = rec[rk] || [];
-      const limit = expanded ? entries.length : INDEX.show[rk];
+      const limit = INDEX.show[rk];
       totals[ring] = entries.length;
       hidden[ring] = Math.max(0, entries.length - limit);
-      for (const [pos, ...reasons] of entries.slice(0, limit)) {
-        placed.set(INDEX.artists[pos][0], { ring, reasons });
+      // "Show more" swaps the first set for the additional connections; band members always stay.
+      const shown = rk === "m" ? entries : expanded ? entries.slice(limit) : entries.slice(0, limit);
+      for (const entry of shown) {
+        const [pos, ...rest] = entry;
+        const dir = rk === "3" ? rest.shift() : null;
+        placed.set(INDEX.artists[pos][0], { ring, reasons: rest, dir });
       }
     }
     return { placed, totals, hidden };
@@ -98,6 +109,29 @@
     const byRing = {};
     for (const [id, entry] of placed) (byRing[entry.ring] = byRing[entry.ring] || []).push(id);
 
+    // Covers: left half = songs the focus covered, right half = artists who covered the focus.
+    if (byRing[3]) {
+      const out = [], inn = [], both = [];
+      for (const id of byRing[3]) ({ o: out, i: inn, b: both })[placed.get(id).dir || "b"].push(id);
+      (out.length <= inn.length ? out : inn).push(...both);
+      const info = RING_INFO[3];
+      const gap = 0.3; // radians kept clear at the top and bottom, where the halves meet
+      const place = (ids, from, to) => {
+        ids.sort((a, b) => name(a).localeCompare(name(b)));
+        const n = ids.length;
+        ids.forEach((id, i) => {
+          const t = n === 1 ? 0.5 : i / (n - 1);
+          const angle = from + gap + t * (to - from - 2 * gap);
+          const stagger = n > 10 ? (i % 2 === 0 ? 1.03 : 0.91) : 1;
+          positions.set(id, { x: cx + Math.cos(angle) * RX * info.radius * stagger,
+                              y: cy + Math.sin(angle) * RY * info.radius * stagger, ring: 3 });
+        });
+      };
+      place(inn, -Math.PI / 2, Math.PI / 2);          // right half
+      place(out, Math.PI / 2, (3 * Math.PI) / 2);     // left half
+      delete byRing[3];
+    }
+
     for (const ring of Object.keys(byRing)) {
       const ids = byRing[ring].sort((a, b) => name(a).localeCompare(name(b)));
       const info = RING_INFO[ring];
@@ -134,9 +168,24 @@
       const rx = RX * info.radius;
       const ry = RY * info.radius;
       guideLayer.append(el("ellipse", { class: "guide", cx, cy, rx, ry }));
+      if (ring === 3) continue; // the covers ring has its own two titles
       const label = el("text", { class: "guide-label", x: cx, y: cy - ry - 6 });
       label.textContent = info.label;
       guideLayer.append(label);
+    }
+    // Split marks on the covers ring, with a title for each half.
+    const ry3 = RY * RING_INFO[3].radius, rx3 = RX * RING_INFO[3].radius;
+    guideLayer.append(el("line", { class: "split", x1: cx, y1: cy - ry3 + 4, x2: cx, y2: cy - ry3 + 22 }));
+    guideLayer.append(el("line", { class: "split", x1: cx, y1: cy + ry3 - 14, x2: cx, y2: cy + ry3 + 14 }));
+    if (currentFocus) {
+      const f = name(currentFocus);
+      const left = el("text", { class: "half-label", x: cx - 12, y: cy - ry3 - 4, fill: "var(--cover-out)" });
+      left.textContent = `3rd degree: \u2190 songs ${f} covered`;
+      left.style.textAnchor = "end";
+      const right = el("text", { class: "half-label", x: cx + 12, y: cy - ry3 - 4, fill: "var(--cover-in)" });
+      right.textContent = `artists who covered ${f} \u2192`;
+      right.style.textAnchor = "start";
+      guideLayer.append(left, right);
     }
   }
 
@@ -163,9 +212,14 @@
     for (const [id, p] of positions) circles.push({ x: p.x, y: p.y, r: radiusOf(id, p) + 2 });
     { // keep names off the "1st/2nd/3rd degree" ring titles
       const { cx, cy, RY } = size();
-      for (const ring of [1, 2, 3]) {
+      for (const ring of [1, 2]) {
         const y = cy - RY * RING_INFO[ring].radius - 6;
         boxes.push({ x1: cx - 32, x2: cx + 32, y1: y - 10, y2: y + 2 });
+      }
+      if (currentFocus) { // the two titles of the covers ring
+        const y = cy - RY * RING_INFO[3].radius - 4;
+        const w = (name(currentFocus).length + 32) * 6.8;
+        boxes.push({ x1: cx - 12 - w, x2: cx + 12 + w, y1: y - 12, y2: y + 4 });
       }
     }
     const overlap = (b) => {
@@ -232,7 +286,7 @@
       edgeLayer.append(el("line", {
         class: "edge", "data-id": id,
         x1: fp.x, y1: fp.y, x2: p.x, y2: p.y,
-        stroke: RING_INFO[p.ring].color
+        stroke: p.ring === 3 ? COVER[currentPlaced.get(id)?.dir || "b"].color : RING_INFO[p.ring].color
       }));
     }
 
@@ -266,7 +320,8 @@
       g.setAttribute("class", "node" + (isFocus ? " focus" : "") + (p.ring === 0.5 ? " members" : ""));
       const circle = g.querySelector("circle");
       circle.setAttribute("r", r);
-      circle.style.fill = isFocus ? "var(--focus)" : info.color;
+      const cdir = !isFocus && p.ring === 3 ? (currentPlaced.get(id)?.dir || "b") : null;
+      circle.style.fill = isFocus ? "var(--focus)" : cdir ? COVER[cdir].color : info.color;
       const text = g.querySelector("text");
       const lab = labels.get(id);
       text.setAttribute("x", lab.dx);
@@ -295,8 +350,10 @@
       tooltip.innerHTML = `<div class="tt-name"></div><div class="tt-degree"></div><ul></ul>`;
       tooltip.querySelector(".tt-name").textContent = name(id);
       const deg = tooltip.querySelector(".tt-degree");
-      deg.textContent = `${info.label} connection to ${name(currentFocus)}`;
-      deg.style.color = info.color;
+      deg.textContent = entry.ring === 3
+        ? `${info.label}: ${COVER[entry.dir || "b"].text(name(currentFocus))}`
+        : `${info.label} connection to ${name(currentFocus)}`;
+      deg.style.color = entry.ring === 3 ? COVER[entry.dir || "b"].color : info.color;
       const ul = tooltip.querySelector("ul");
       for (const reason of entry.reasons) {
         const li = document.createElement("li");
@@ -367,7 +424,7 @@
     const more = status.querySelector("#more");
     if (hiddenTotal > 0 || expanded) {
       more.hidden = false;
-      more.textContent = expanded ? "Show fewer" : `Show ${hiddenTotal} more`;
+      more.textContent = expanded ? "Show original" : `Show ${hiddenTotal} more`;
       more.addEventListener("click", () => { expanded = !expanded; setFocus(id, false, true); });
     }
     if (total < 3) {
