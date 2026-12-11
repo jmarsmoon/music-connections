@@ -160,6 +160,8 @@
     return positions;
   }
 
+  const HALF_Y = 44;
+  let halfBoxes = [];
   function drawGuides() {
     guideLayer.replaceChildren();
     const { cx, cy, RX, RY } = size();
@@ -180,12 +182,18 @@
       // Titles for the two halves sit in the top corners, clear of the rings.
       const f = name(currentFocus);
       const { w: W } = size();
-      const left = el("text", { class: "half-label", x: 16, y: 22, fill: "var(--cover-out)" });
+      // Halfway between the corners and the top of the ring, a little lower than the very top.
+      const lw = (`Songs ${f} covered`.length + 2) * 8.6;
+      const rw = (`Artists who covered ${f}`.length + 2) * 8.6;
+      const lx = Math.max(16, (16 + (cx - 40 - lw)) / 2);
+      const rx = Math.min(W - 16 - rw, ((W - 16 - rw) + (cx + 40)) / 2);
+      const left = el("text", { class: "half-label", x: lx, y: HALF_Y, fill: "var(--cover-out)" });
       left.textContent = `\u2190 Songs ${f} covered`;
       left.style.textAnchor = "start";
-      const right = el("text", { class: "half-label", x: W - 16, y: 22, fill: "var(--cover-in)" });
+      const right = el("text", { class: "half-label", x: rx, y: HALF_Y, fill: "var(--cover-in)" });
       right.textContent = `Artists who covered ${f} \u2192`;
-      right.style.textAnchor = "end";
+      right.style.textAnchor = "start";
+      halfBoxes = [{ x1: lx, x2: lx + lw, y1: HALF_Y - 16, y2: HALF_Y + 5 }, { x1: rx, x2: rx + rw, y1: HALF_Y - 16, y2: HALF_Y + 5 }];
       guideLayer.append(left, right);
     }
   }
@@ -218,10 +226,7 @@
         boxes.push({ x1: cx - 32, x2: cx + 32, y1: y - 10, y2: y + 2 });
       }
       if (currentFocus) { // the two titles of the covers ring
-        const w = (name(currentFocus).length + 22) * 8.6;
-        const { w: W } = size();
-        boxes.push({ x1: 16, x2: 16 + w, y1: 6, y2: 28 });
-        boxes.push({ x1: W - 16 - w, x2: W - 16, y1: 6, y2: 28 });
+        boxes.push(...halfBoxes);
       }
     }
     const overlap = (b) => {
@@ -277,8 +282,8 @@
   function render(fromId) {
     const focus = currentFocus;
     const positions = layout(focus, currentPlaced);
-    const labels = placeLabels(positions, focus);
     drawGuides();
+    const labels = placeLabels(positions, focus);
 
     // Edges from the focus to each connected artist.
     edgeLayer.replaceChildren();
