@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Music Connections</title>
+  <meta name="claude:search" content="An interactive map of music connections centered on one band or artist. Collaborators, members' side projects and cover songs sit on rings around the center; hover a name to read how they are connected and click it to make it the new center. Dark constellation-style network graph, like a six-degrees explorer for musicians.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Music Connections</h1>
+    <div class="controls">
+      <button id="back" title="Go back to the previous focus" disabled>&larr; Back</button>
+      <input id="search" list="artist-list" placeholder="Jump to a band or artist..." autocomplete="off">
+      <datalist id="artist-list"></datalist>
+    </div>
+  </header>
+
+  <div class="legend">
+    <span><i class="dot ring-m"></i> Members</span>
+    <span><i class="dot ring-1"></i> 1st degree: collaborated directly</span>
+    <span><i class="dot ring-2"></i> 2nd degree: collaborated with a member</span>
+    <span><i class="dot ring-3"></i> 3rd degree: covers, in either direction</span>
+  </div>
+
+  <main id="stage">
+    <svg id="graph" role="img" aria-label="Connections graph"></svg>
+    <div id="tooltip" hidden></div>
+  </main>
+
+  <footer>Hover over a name to see the connection. Click any name to make it the new center.</footer>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
