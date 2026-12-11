@@ -170,9 +170,74 @@
     return g;
   }
 
+
+  // ---------- Label placement: put each name on a side of its circle where it doesn't collide ----------
+  function placeLabels(positions, focus) {
+    const boxes = [];
+    const circles = [];
+    const radiusOf = (id, p) => (id === focus ? 20 : RING_INFO[p.ring].size);
+    for (const [id, p] of positions) circles.push({ x: p.x, y: p.y, r: radiusOf(id, p) + 2 });
+    { // keep names off the "1st/2nd/3rd degree" ring titles
+      const { cx, cy, RY } = size();
+      for (const ring of [1, 2, 3]) {
+        const y = cy - RY * RING_INFO[ring].radius - 6;
+        boxes.push({ x1: cx - 32, x2: cx + 32, y1: y - 10, y2: y + 2 });
+      }
+    }
+    const overlap = (b) => {
+      let total = 0;
+      for (const o of boxes) {
+        const w = Math.min(b.x2, o.x2) - Math.max(b.x1, o.x1);
+        const h = Math.min(b.y2, o.y2) - Math.max(b.y1, o.y1);
+        if (w > 0 && h > 0) total += w * h;
+      }
+      for (const c of circles) {
+        const nx = Math.max(b.x1, Math.min(c.x, b.x2)), ny = Math.max(b.y1, Math.min(c.y, b.y2));
+        const d = Math.hypot(c.x - nx, c.y - ny);
+        if (d < c.r) total += (c.r - d) * 12;
+      }
+      const { w: W, h: H } = size();
+      if (b.x1 < 2 || b.x2 > W - 2 || b.y1 < 2 || b.y2 > H - 2) total += 5000;
+      return total;
+    };
+    const order = [...positions.keys()].sort((a, b) => positions.get(a).ring - positions.get(b).ring);
+    const result = new Map();
+    for (const id of order) {
+      const p = positions.get(id);
+      const r = radiusOf(id, p);
+      const isFocus = id === focus;
+      const fontW = isFocus ? 10 : p.ring === 0.5 ? 5.6 : 6.1;
+      const h = isFocus ? 18 : 12;
+      const w = name(id).length * fontW;
+      const side = p.x >= size().cx ? 1 : -1; // prefer the side facing away from the center
+      const cands = [
+        { dx: 0, dy: r + h - 1, anchor: "middle" },
+        { dx: 0, dy: -r - 4, anchor: "middle" },
+        { dx: side * (r + 4), dy: 4, anchor: side > 0 ? "start" : "end" },
+        { dx: -side * (r + 4), dy: 4, anchor: side > 0 ? "end" : "start" },
+        { dx: side * (r * 0.7 + 3), dy: r + h - 3, anchor: side > 0 ? "start" : "end" },
+        { dx: -side * (r * 0.7 + 3), dy: r + h - 3, anchor: side > 0 ? "end" : "start" },
+        { dx: side * (r * 0.7 + 3), dy: -r - 2, anchor: side > 0 ? "start" : "end" },
+        { dx: -side * (r * 0.7 + 3), dy: -r - 2, anchor: side > 0 ? "end" : "start" }
+      ];
+      let best = null;
+      for (const c of (isFocus ? cands.slice(0, 1) : cands)) {
+        const x1 = p.x + c.dx - (c.anchor === "middle" ? w / 2 : c.anchor === "end" ? w : 0);
+        const box = { x1, x2: x1 + w, y1: p.y + c.dy - h + 3, y2: p.y + c.dy + 2 };
+        const score = overlap(box);
+        if (!best || score < best.score) best = { ...c, box, score };
+        if (score === 0) break;
+      }
+      boxes.push(best.box);
+      result.set(id, best);
+    }
+    return result;
+  }
+
   function render(fromId) {
     const focus = currentFocus;
     const positions = layout(focus, currentPlaced);
+    const labels = placeLabels(positions, focus);
     drawGuides();
 
     // Edges from the focus to each connected artist.
@@ -219,7 +284,10 @@
       circle.setAttribute("r", r);
       circle.style.fill = isFocus ? "var(--focus)" : info.color;
       const text = g.querySelector("text");
-      text.setAttribute("y", r + (isFocus ? 24 : 13));
+      const lab = labels.get(id);
+      text.setAttribute("x", lab.dx);
+      text.setAttribute("y", lab.dy);
+      text.style.textAnchor = lab.anchor;
       requestAnimationFrame(() => {
         g.style.opacity = "1";
         g.style.transform = `translate(${p.x}px, ${p.y}px)`;
