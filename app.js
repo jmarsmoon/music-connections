@@ -73,20 +73,7 @@
           if (m !== focus) add(m, RING.first, `${name(m)} was ${f.name}'s bandmate in ${name(b)}.`);
         });
       }
-      for (const b of bands) {
-        collabsOf(b).forEach((c) => add(c.other, RING.second, `Via ${name(b)}: ${c.text}`));
-        membersOf(b).forEach((m) => {
-          if (m === focus) return;
-          collabsOf(m).forEach((c) => add(c.other, RING.second, `Via bandmate ${name(m)}: ${c.text}`));
-          bandsOf(m).forEach((ob) => {
-            if (!bands.includes(ob)) add(ob, RING.second, `${name(m)}, ${f.name}'s bandmate in ${name(b)}, was also in ${name(ob)}.`);
-          });
-        });
-      }
       coversOf(focus).forEach((c) => add(c.other, RING.third, c.text));
-      for (const b of bands) {
-        coversOf(b).forEach((c) => add(c.other, RING.third, `Via ${name(b)}: ${c.text}`));
-      }
     }
     return placed;
   }
