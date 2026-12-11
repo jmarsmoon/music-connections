@@ -61,6 +61,10 @@ input { width: 240px; }
 .dot.ring-2 { background: var(--ring-2); }
 .dot.ring-3 { background: var(--ring-3); }
 
+#status { padding: 6px 20px 0; font-size: 0.85rem; color: var(--muted); min-height: 1.4em; }
+#status b { color: var(--text); }
+#status .sparse { color: #ffa94d; }
+
 main { position: relative; flex: 1; min-height: 480px; }
 svg { width: 100%; height: 100%; display: block; }
 

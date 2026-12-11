@@ -291,7 +291,23 @@
     currentPlaced = computeRings(id);
     render(previous ? id : null);
     document.title = `${name(id)} · Music Connections`;
+    updateStatus(id);
     if (location.hash.slice(1) !== id) window.history.replaceState(null, "", "#" + id);
+  }
+
+  function updateStatus(id) {
+    const status = document.getElementById("status");
+    const counts = { 0.5: 0, 1: 0, 2: 0, 3: 0 };
+    for (const e of currentPlaced.values()) counts[e.ring]++;
+    const total = counts[1] + counts[2] + counts[3];
+    status.innerHTML = "<b></b>: <span class='c'></span> <span class='sparse'></span>";
+    status.querySelector("b").textContent = name(id);
+    status.querySelector(".c").textContent =
+      `${counts[1]} first-degree, ${counts[2]} second-degree and ${counts[3]} third-degree connections.`;
+    if (total < 5) {
+      status.querySelector(".sparse").textContent =
+        "Only a few connections for this artist have been added to the dataset so far.";
+    }
   }
 
   backBtn.addEventListener("click", () => {
