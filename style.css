@@ -86,7 +86,8 @@ svg { width: 100%; height: 100%; display: block; }
   stroke-width: 3px;
 }
 .node:hover circle { stroke: #fff; }
-.node.focus text { font-size: 18px; font-weight: 700; }
+.node.focus text { font-size: 17px; font-weight: 700; }
+.node.focus circle { stroke: rgba(245,197,66,0.35); stroke-width: 6; }
 .node.members text { font-size: 10px; }
 .node.leaving { opacity: 0; pointer-events: none; }
 

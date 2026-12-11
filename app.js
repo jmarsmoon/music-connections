@@ -7,9 +7,9 @@
 
   const RING = { focus: 0, members: 0.5, first: 1, second: 2, third: 3 };
   const RING_INFO = {
-    0.5: { label: "Member", color: "var(--ring-m)", radius: 0.19, size: 9 },
-    1: { label: "1st degree", color: "var(--ring-1)", radius: 0.43, size: 11 },
-    2: { label: "2nd degree", color: "var(--ring-2)", radius: 0.71, size: 9 },
+    0.5: { label: "Member", color: "var(--ring-m)", radius: 0.27, size: 9 },
+    1: { label: "1st degree", color: "var(--ring-1)", radius: 0.56, size: 11 },
+    2: { label: "2nd degree", color: "var(--ring-2)", radius: 0.79, size: 9 },
     3: { label: "3rd degree", color: "var(--ring-3)", radius: 1.0, size: 8 }
   };
 
@@ -132,9 +132,14 @@
       const info = RING_INFO[ring];
       const n = ids.length;
       // Offset each ring's starting angle so labels on neighbouring rings don't line up.
-      const start = -Math.PI / 2 + (Number(ring) * 0.37);
-      const rx = RX * info.radius;
-      const ry = RY * info.radius;
+      const isMembers = Number(ring) === 0.5;
+      // Members: keep everyone off the spot straight below the center, where the focus name sits.
+      const start = isMembers
+        ? -Math.PI / 2 + (n % 2 === 0 ? Math.PI / n : 0)
+        : -Math.PI / 2 + (Number(ring) * 0.37);
+      // Members sit on a near-circle with a minimum size so their labels stay clear of the center.
+      const rx = isMembers ? Math.max(115, RX * info.radius * 0.8) : RX * info.radius;
+      const ry = isMembers ? Math.max(85, RY * info.radius) : RY * info.radius;
       // Stagger alternate nodes in and out when a ring is crowded.
       const crowded = n > 14;
       ids.forEach((id, i) => {
@@ -221,13 +226,13 @@
       g.__pos = p;
       const isFocus = id === focus;
       const info = RING_INFO[p.ring];
-      const r = isFocus ? 34 : info.size;
+      const r = isFocus ? 20 : info.size;
       g.setAttribute("class", "node" + (isFocus ? " focus" : "") + (p.ring === 0.5 ? " members" : ""));
       const circle = g.querySelector("circle");
       circle.setAttribute("r", r);
       circle.style.fill = isFocus ? "var(--focus)" : info.color;
       const text = g.querySelector("text");
-      text.setAttribute("y", r + (isFocus ? 22 : 13));
+      text.setAttribute("y", r + (isFocus ? 24 : 13));
       requestAnimationFrame(() => {
         g.style.opacity = "1";
         g.style.transform = `translate(${p.x}px, ${p.y}px)`;
