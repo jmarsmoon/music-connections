@@ -160,7 +160,7 @@
     return positions;
   }
 
-  const HALF_Y = 44;
+  const HALF_Y = 28;
   let halfBoxes = [];
   function drawGuides() {
     guideLayer.replaceChildren();
