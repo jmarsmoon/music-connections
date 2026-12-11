@@ -12,8 +12,10 @@
     <h1>Music Connections</h1>
     <div class="controls">
       <button id="back" title="Go back to the previous focus" disabled>&larr; Back</button>
-      <input id="search" list="artist-list" placeholder="Jump to a band or artist..." autocomplete="off">
-      <datalist id="artist-list"></datalist>
+      <div class="search-wrap">
+        <input id="search" placeholder="Search bands and artists..." autocomplete="off">
+        <ul id="search-results" hidden></ul>
+      </div>
     </div>
   </header>
 
@@ -33,7 +35,6 @@
 
   <footer>Hover over a name to see the connection. Click any name to make it the new center.</footer>
 
-  <script src="data.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

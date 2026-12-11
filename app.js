@@ -1,11 +1,11 @@
 (function () {
   "use strict";
 
-  const DATA = window.MUSIC_DATA;
-  const artists = DATA.artists;
   const SVG_NS = "http://www.w3.org/2000/svg";
+  const DATA_DIR = "data/";
 
   const RING = { focus: 0, members: 0.5, first: 1, second: 2, third: 3 };
+  const RING_KEYS = { m: 0.5, 1: 1, 2: 2, 3: 3 };
   const RING_INFO = {
     0.5: { label: "Member", color: "var(--ring-m)", radius: 0.27, size: 9 },
     1: { label: "1st degree", color: "var(--ring-1)", radius: 0.56, size: 11 },
@@ -13,69 +13,53 @@
     3: { label: "3rd degree", color: "var(--ring-3)", radius: 1.0, size: 8 }
   };
 
-  // ---------- Indexes built once from the data ----------
-  const collabIndex = {};   // id -> [{ other, text }]
-  const coverIndex = {};    // id -> [{ other, text }]
-  const bandsOfIndex = {};  // person id -> [band ids]
+  // ---------- Data loading ----------
+  // index.json lists every artist: [key, name, "b"|"p", disambiguation].
+  // Each artist's rings live in one of the gzip-compressed shard files in data/s/.
+  let INDEX = null;
+  const keyPos = new Map();
+  const shardCache = new Map();
+  let expanded = false;
 
-  function push(index, key, value) { (index[key] = index[key] || []).push(value); }
+  const name = (key) => INDEX.artists[keyPos.get(key)][1];
+  const comment = (key) => INDEX.artists[keyPos.get(key)][3];
 
-  for (const [a, b, kind, text] of DATA.links) {
-    const index = kind === "cover" ? coverIndex : collabIndex;
-    push(index, a, { other: b, text });
-    push(index, b, { other: a, text });
+  async function loadIndex() {
+    const res = await fetch(DATA_DIR + "index.json");
+    INDEX = await res.json();
+    INDEX.artists.forEach((a, i) => keyPos.set(a[0], i));
   }
-  for (const [id, artist] of Object.entries(artists)) {
-    for (const m of artist.members || []) push(bandsOfIndex, m, id);
+
+  async function loadShard(n) {
+    if (!shardCache.has(n)) {
+      shardCache.set(n, (async () => {
+        // Shards are gzip-compressed JSON, stored as base64 text.
+        const res = await fetch(`${DATA_DIR}s/${String(n).padStart(3, "0")}.txt`);
+        if (!res.ok) throw new Error("shard " + n);
+        const bytes = Uint8Array.from(atob(await res.text()), (c) => c.charCodeAt(0));
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+        return JSON.parse(await new Response(stream).text());
+      })());
+    }
+    return shardCache.get(n);
   }
 
-  const collabsOf = (id) => collabIndex[id] || [];
-  const coversOf = (id) => coverIndex[id] || [];
-  const bandsOf = (id) => bandsOfIndex[id] || [];
-  const membersOf = (id) => artists[id].members || [];
-  const name = (id) => artists[id].name;
-
-  // ---------- Work out who sits on which ring ----------
-  function computeRings(focus) {
-    const placed = new Map(); // id -> { ring, reasons: [] }
-
-    function add(id, ring, reason) {
-      if (id === focus || !artists[id]) return;
-      const entry = placed.get(id);
-      if (!entry) {
-        placed.set(id, { ring, reasons: [reason] });
-      } else {
-        if (ring < entry.ring) entry.ring = ring;
-        if (!entry.reasons.includes(reason)) entry.reasons.push(reason);
+  async function loadRings(key) {
+    const shard = await loadShard(keyPos.get(key) % INDEX.shards);
+    const rec = shard[key] || {};
+    const placed = new Map();
+    const totals = { 0.5: 0, 1: 0, 2: 0, 3: 0 };
+    const hidden = { 0.5: 0, 1: 0, 2: 0, 3: 0 };
+    for (const [rk, ring] of Object.entries(RING_KEYS)) {
+      const entries = rec[rk] || [];
+      const limit = expanded ? entries.length : INDEX.show[rk];
+      totals[ring] = entries.length;
+      hidden[ring] = Math.max(0, entries.length - limit);
+      for (const [pos, ...reasons] of entries.slice(0, limit)) {
+        placed.set(INDEX.artists[pos][0], { ring, reasons });
       }
     }
-
-    const f = artists[focus];
-    if (f.type === "band") {
-      const members = membersOf(focus);
-      members.forEach((m) => add(m, RING.members, `${name(m)} was a member of ${f.name}.`));
-      collabsOf(focus).forEach((c) => add(c.other, RING.first, c.text));
-      for (const m of members) {
-        collabsOf(m).forEach((c) => {
-          if (!members.includes(c.other)) add(c.other, RING.second, c.text);
-        });
-        bandsOf(m).forEach((b) => {
-          if (b !== focus) add(b, RING.second, `${name(m)} of ${f.name} was also a member of ${name(b)}.`);
-        });
-      }
-      coversOf(focus).forEach((c) => add(c.other, RING.third, c.text));
-    } else {
-      const bands = bandsOf(focus);
-      collabsOf(focus).forEach((c) => add(c.other, RING.first, c.text));
-      for (const b of bands) {
-        add(b, RING.first, `${f.name} was a member of ${name(b)}.`);
-        membersOf(b).forEach((m) => {
-          if (m !== focus) add(m, RING.first, `${name(m)} was ${f.name}'s bandmate in ${name(b)}.`);
-        });
-      }
-      coversOf(focus).forEach((c) => add(c.other, RING.third, c.text));
-    }
-    return placed;
+    return { placed, totals, hidden };
   }
 
   // ---------- Drawing ----------
@@ -342,31 +326,53 @@
   }
 
   // ---------- Focus changes, back button, search ----------
-  function setFocus(id, remember) {
-    if (!artists[id] || id === currentFocus) return;
-    if (remember && currentFocus) trail.push(currentFocus);
+  let focusToken = 0;
+  async function setFocus(id, remember, keepView) {
+    if (!keyPos.has(id) || (id === currentFocus && !keepView)) return;
+    const token = ++focusToken;
+    if (!keepView) expanded = false;
+    let result;
+    try {
+      result = await loadRings(id);
+    } catch (err) {
+      document.getElementById("status").textContent = "Couldn't load the data for this artist. Please refresh the page.";
+      return;
+    }
+    if (token !== focusToken) return; // a newer click won
+    if (remember && currentFocus && currentFocus !== id) trail.push(currentFocus);
     backBtn.disabled = trail.length === 0;
     const previous = currentFocus;
     currentFocus = id;
-    currentPlaced = computeRings(id);
-    render(previous ? id : null);
+    currentPlaced = result.placed;
+    currentTotals = result;
+    render(previous && previous !== id ? id : null);
     document.title = `${name(id)} · Music Connections`;
     updateStatus(id);
     if (location.hash.slice(1) !== id) window.history.replaceState(null, "", "#" + id);
   }
+  let currentTotals = null;
 
   function updateStatus(id) {
     const status = document.getElementById("status");
     const counts = { 0.5: 0, 1: 0, 2: 0, 3: 0 };
     for (const e of currentPlaced.values()) counts[e.ring]++;
-    const total = counts[1] + counts[2] + counts[3];
-    status.innerHTML = "<b></b>: <span class='c'></span> <span class='sparse'></span>";
+    const t = currentTotals.totals, hidden = currentTotals.hidden;
+    const total = t[1] + t[2] + t[3];
+    const hiddenTotal = hidden[0.5] + hidden[1] + hidden[2] + hidden[3];
+    status.innerHTML = "<b></b><span class='cm'></span>: <span class='c'></span> <button id='more' hidden></button> <span class='sparse'></span>";
     status.querySelector("b").textContent = name(id);
+    status.querySelector(".cm").textContent = comment(id) ? ` (${comment(id)})` : "";
     status.querySelector(".c").textContent =
-      `${counts[1]} first-degree, ${counts[2]} second-degree and ${counts[3]} third-degree connections.`;
-    if (total < 5) {
+      `showing ${counts[1]} first-degree, ${counts[2]} second-degree and ${counts[3]} third-degree connections.`;
+    const more = status.querySelector("#more");
+    if (hiddenTotal > 0 || expanded) {
+      more.hidden = false;
+      more.textContent = expanded ? "Show fewer" : `Show ${hiddenTotal} more`;
+      more.addEventListener("click", () => { expanded = !expanded; setFocus(id, false, true); });
+    }
+    if (total < 3) {
       status.querySelector(".sparse").textContent =
-        "Only a few connections for this artist have been added to the dataset so far.";
+        "The music databases we use don't record many connections for this artist yet.";
     }
   }
 
@@ -376,17 +382,43 @@
     backBtn.disabled = trail.length === 0;
   });
 
-  const list = document.getElementById("artist-list");
-  const byName = {};
-  Object.keys(artists).sort((a, b) => name(a).localeCompare(name(b))).forEach((id) => {
-    byName[name(id).toLowerCase()] = id;
-    const opt = document.createElement("option");
-    opt.value = name(id);
-    list.append(opt);
-  });
-  search.addEventListener("change", () => {
-    const id = byName[search.value.trim().toLowerCase()];
-    if (id) { setFocus(id, true); search.value = ""; search.blur(); }
+  // Search: type part of a name, pick from the matches.
+  const results = document.getElementById("search-results");
+  let normNames = null;
+  const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  function showResults() {
+    const qv = norm(search.value.trim());
+    results.replaceChildren();
+    if (!qv || !INDEX) { results.hidden = true; return; }
+    if (!normNames) normNames = INDEX.artists.map((a) => norm(a[1]));
+    const starts = [], contains = [];
+    for (let i = 0; i < normNames.length && starts.length < 12; i++) {
+      const n = normNames[i];
+      if (n.startsWith(qv)) starts.push(i);
+      else if (contains.length < 12 && n.includes(qv)) contains.push(i);
+    }
+    const hits = starts.concat(contains).slice(0, 12); // index is already sorted by popularity
+    for (const i of hits) {
+      const [key, nm, , cm] = INDEX.artists[i];
+      const li = document.createElement("li");
+      li.textContent = nm;
+      li.dataset.key = key;
+      if (cm) { const s = document.createElement("span"); s.textContent = ` (${cm})`; li.append(s); }
+      li.addEventListener("mousedown", (ev) => { ev.preventDefault(); pick(key); });
+      results.append(li);
+    }
+    results.hidden = hits.length === 0;
+  }
+  function pick(key) {
+    search.value = ""; results.hidden = true; search.blur();
+    setFocus(key, true);
+  }
+  search.addEventListener("input", showResults);
+  search.addEventListener("blur", () => { results.hidden = true; });
+  search.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && results.firstChild) {
+      pick(results.firstChild.dataset.key);
+    }
   });
 
   let resizeTimer;
@@ -395,6 +427,14 @@
     resizeTimer = setTimeout(() => render(null), 150);
   });
 
-  const start = location.hash.slice(1);
-  setFocus(artists[start] ? start : DATA.startFocus, false);
+  (async () => {
+    try {
+      await loadIndex();
+    } catch (err) {
+      document.getElementById("status").textContent = "Couldn't load the artist data. If you opened this file directly, use the website link instead.";
+      return;
+    }
+    const start = location.hash.slice(1);
+    setFocus(keyPos.has(start) ? start : INDEX.start, false);
+  })();
 })();
