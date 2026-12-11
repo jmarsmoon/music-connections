@@ -129,7 +129,7 @@ footer { text-align: center; color: var(--muted); font-size: 0.8rem; padding: 6p
 #more { padding: 2px 10px; font-size: 0.8rem; margin-left: 6px; }
 
 .split { stroke: #4a4f63; stroke-width: 2; }
-.half-label { font-size: 12px; font-weight: 600; }
+.half-label { font-size: 15px; font-weight: 700; }
 .dot.cover-out { background: var(--cover-out); }
 .dot.cover-in { background: var(--cover-in); }
 .dot.cover-both { background: var(--cover-both); }

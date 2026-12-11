@@ -168,7 +168,6 @@
       const rx = RX * info.radius;
       const ry = RY * info.radius;
       guideLayer.append(el("ellipse", { class: "guide", cx, cy, rx, ry }));
-      if (ring === 3) continue; // the covers ring has its own two titles
       const label = el("text", { class: "guide-label", x: cx, y: cy - ry - 6 });
       label.textContent = info.label;
       guideLayer.append(label);
@@ -178,13 +177,15 @@
     guideLayer.append(el("line", { class: "split", x1: cx, y1: cy - ry3 + 4, x2: cx, y2: cy - ry3 + 22 }));
     guideLayer.append(el("line", { class: "split", x1: cx, y1: cy + ry3 - 14, x2: cx, y2: cy + ry3 + 14 }));
     if (currentFocus) {
+      // Titles for the two halves sit in the top corners, clear of the rings.
       const f = name(currentFocus);
-      const left = el("text", { class: "half-label", x: cx - 12, y: cy - ry3 - 4, fill: "var(--cover-out)" });
-      left.textContent = `3rd degree: \u2190 songs ${f} covered`;
-      left.style.textAnchor = "end";
-      const right = el("text", { class: "half-label", x: cx + 12, y: cy - ry3 - 4, fill: "var(--cover-in)" });
-      right.textContent = `artists who covered ${f} \u2192`;
-      right.style.textAnchor = "start";
+      const { w: W } = size();
+      const left = el("text", { class: "half-label", x: 16, y: 22, fill: "var(--cover-out)" });
+      left.textContent = `\u2190 Songs ${f} covered`;
+      left.style.textAnchor = "start";
+      const right = el("text", { class: "half-label", x: W - 16, y: 22, fill: "var(--cover-in)" });
+      right.textContent = `Artists who covered ${f} \u2192`;
+      right.style.textAnchor = "end";
       guideLayer.append(left, right);
     }
   }
@@ -212,14 +213,15 @@
     for (const [id, p] of positions) circles.push({ x: p.x, y: p.y, r: radiusOf(id, p) + 2 });
     { // keep names off the "1st/2nd/3rd degree" ring titles
       const { cx, cy, RY } = size();
-      for (const ring of [1, 2]) {
+      for (const ring of [1, 2, 3]) {
         const y = cy - RY * RING_INFO[ring].radius - 6;
         boxes.push({ x1: cx - 32, x2: cx + 32, y1: y - 10, y2: y + 2 });
       }
       if (currentFocus) { // the two titles of the covers ring
-        const y = cy - RY * RING_INFO[3].radius - 4;
-        const w = (name(currentFocus).length + 32) * 6.8;
-        boxes.push({ x1: cx - 12 - w, x2: cx + 12 + w, y1: y - 12, y2: y + 4 });
+        const w = (name(currentFocus).length + 22) * 8.6;
+        const { w: W } = size();
+        boxes.push({ x1: 16, x2: 16 + w, y1: 6, y2: 28 });
+        boxes.push({ x1: W - 16 - w, x2: W - 16, y1: 6, y2: 28 });
       }
     }
     const overlap = (b) => {
